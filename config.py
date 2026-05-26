@@ -1,0 +1,8 @@
+import os
+
+SENDER_EMAIL = os.environ["DIGEST_SENDER_EMAIL"]
+SENDER_PASSWORD = os.environ["DIGEST_SENDER_PASSWORD"]
+RECEIVER_EMAIL = os.environ["DIGEST_RECEIVER_EMAIL"]
+
+SMTP_SERVER = "smtp.gmail.com"
+SMTP_PORT = 587
