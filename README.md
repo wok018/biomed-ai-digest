@@ -1,10 +1,10 @@
-# Paper Digest
+# biomed-ai-digest
 
-A daily email digest of recent arXiv papers. Sources and topics are fully configurable via `sources.yaml` — add any arXiv query or RSS feed without touching the code.
+A daily email digest of recent papers in AI and biomedical research. Sources and topics are fully configurable via `sources.yaml` — no code changes needed to add or remove topics.
 
 ## What it does
 
-- Fetches papers from all sources defined in `sources.yaml`
+- Fetches papers from PubMed, arXiv, bioRxiv, and medRxiv
 - Deduplicates across all sources
 - Sends a formatted HTML email digest
 
@@ -38,30 +38,40 @@ Edit `.env`:
 cp sources.example.yaml sources.yaml
 ```
 
-Edit `sources.yaml` to add or remove sources. Two source types are supported:
+Edit `sources.yaml` to add or remove sources. Four source types are supported:
 
-#### `arxiv` — search arXiv by query
+#### `pubmed` — search PubMed by keyword query
 
 ```yaml
-- name: "Your Topic Name"
+- name: "Your Topic (PubMed)"
+  type: pubmed
+  query: "your keyword AND (machine learning OR deep learning)"
+```
+
+#### `arxiv` — search arXiv using field-specific prefixes
+
+Use `ti:` for title and `abs:` for abstract to avoid irrelevant results.
+
+```yaml
+- name: "Your Topic (arXiv)"
   type: arxiv
-  query: "your search query here"
+  query: >
+    (ti:"your keyword" OR abs:"your keyword")
+    AND (abs:"deep learning" OR abs:"machine learning")
 ```
 
-#### `rss` — extract arXiv links from any RSS feed
-
-Works with Twitter/X accounts (via RSSHub), bioRxiv, PubMed, or any RSS feed that links to arXiv papers.
+#### `biorxiv` / `medrxiv` — browse by category with optional keyword filter
 
 ```yaml
-- name: "From @SomeAccount"
-  type: rss
-  url: "https://rsshub.app/twitter/user/SomeAccount"
-```
+- name: "Your Topic (bioRxiv)"
+  type: biorxiv
+  category: bioinformatics   # e.g. bioinformatics, biochemistry, genomics
+  keywords: ["machine learning", "deep learning"]
 
-```yaml
-- name: "bioRxiv Bioinformatics"
-  type: rss
-  url: "https://connect.biorxiv.org/biorxiv_xml.php?subject=bioinformatics"
+- name: "Your Topic (medRxiv)"
+  type: medrxiv
+  category: nephrology        # e.g. nephrology, oncology, cardiology
+  keywords: ["prediction", "AI"]
 ```
 
 ### 4. Run
@@ -72,12 +82,10 @@ python daily_papers.py
 
 ## Automate with cron
 
-To run every morning at 8am:
-
 ```bash
 crontab -e
 ```
 
 ```
-0 8 * * * cd /path/to/paper_digest && python daily_papers.py >> logs/digest.log 2>&1
+30 9 * * * /path/to/conda/envs/paper_digest/bin/python /path/to/biomed-ai-digest/daily_papers.py >> /path/to/biomed-ai-digest/logs/digest.log 2>&1
 ```
