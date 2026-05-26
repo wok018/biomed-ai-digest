@@ -3,6 +3,7 @@ sources:
   - name: "Your Topic (PubMed)"
     type: pubmed
     query: "your keyword AND (machine learning OR deep learning)"
+    description: "Describe what you're looking for in detail — this is used by Claude to judge relevance"
 
   # arXiv: field-specific search using ti: (title) and abs: (abstract) prefixes
   - name: "Your Topic (arXiv)"
@@ -10,15 +11,18 @@ sources:
     query: >
       (ti:"your keyword" OR abs:"your keyword")
       AND (abs:"deep learning" OR abs:"machine learning")
+    description: "Describe what you're looking for in detail — this is used by Claude to judge relevance"
 
   # bioRxiv: filter by category + optional keyword list
   - name: "Your Topic (bioRxiv)"
     type: biorxiv
     category: bioinformatics   # e.g. bioinformatics, biochemistry, genomics, neuroscience
     keywords: ["machine learning", "deep learning"]
+    description: "Describe what you're looking for in detail — this is used by Claude to judge relevance"
 
   # medRxiv: same as biorxiv but for clinical/medical preprints
   - name: "Your Topic (medRxiv)"
     type: medrxiv
     category: nephrology       # e.g. nephrology, oncology, cardiology, epidemiology
     keywords: ["prediction", "AI"]
+    description: "Describe what you're looking for in detail — this is used by Claude to judge relevance"

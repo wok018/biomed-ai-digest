@@ -9,11 +9,12 @@ import yaml
 import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import anthropic
 
 # load .env if present
 _env_path = Path(__file__).parent / ".env"
@@ -40,6 +41,60 @@ class Paper:
     published: datetime
     summary: str
     url: str
+    relevance_score: int = 0
+    ai_summary: str = ""
+
+
+RELEVANCE_THRESHOLD = 6
+
+
+def score_and_summarize(papers: list, topic: str, description: str = "") -> list:
+    if not papers:
+        return papers
+
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    if not api_key:
+        print("  [claude] ANTHROPIC_API_KEY not set, skipping scoring")
+        return papers
+
+    client = anthropic.Anthropic(api_key=api_key)
+    scored = []
+    topic_context = description if description else topic
+
+    for paper in papers:
+        prompt = f"""You are evaluating academic papers for a researcher with the following interest:
+"{topic_context}"
+
+Paper title: {paper.title}
+Abstract: {paper.summary[:800]}
+
+Tasks:
+1. Rate the relevance of this paper to the researcher's interest on a scale of 1-10 (10 = highly relevant)
+2. Write a one-sentence summary (max 30 words) highlighting the key contribution
+
+Respond in this exact format:
+SCORE: <number>
+SUMMARY: <one sentence>"""
+
+        try:
+            response = client.messages.create(
+                model="claude-haiku-4-5-20251001",
+                max_tokens=100,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            text = response.content[0].text.strip()
+            score_line = next((l for l in text.splitlines() if l.startswith("SCORE:")), "")
+            summary_line = next((l for l in text.splitlines() if l.startswith("SUMMARY:")), "")
+            paper.relevance_score = int(score_line.replace("SCORE:", "").strip())
+            paper.ai_summary = summary_line.replace("SUMMARY:", "").strip()
+        except Exception as e:
+            print(f"  [claude] scoring failed for '{paper.title[:50]}': {e}")
+            paper.relevance_score = 5
+            paper.ai_summary = ""
+
+        scored.append(paper)
+
+    return scored
 
 
 def load_sources() -> list:
@@ -230,14 +285,21 @@ def build_html(papers_by_topic: dict) -> str:
                 authors_str += " et al."
             date_str = paper.published.strftime("%Y-%m-%d")
             summary = paper.summary.replace("\n", " ")[:350]
+            score_badge = ""
+            if paper.relevance_score:
+                color = "#27ae60" if paper.relevance_score >= 8 else "#e67e22" if paper.relevance_score >= 6 else "#95a5a6"
+                score_badge = f'<span style="background:{color}; color:white; font-size:0.75em; padding:2px 7px; border-radius:10px; margin-left:8px;">&#9733; {paper.relevance_score}/10</span>'
+            ai_summary_html = ""
+            if paper.ai_summary:
+                ai_summary_html = f'<p style="margin:6px 0 8px 0; font-size:0.88em; color:#2980b9; font-style:italic;">&#x1F916; {paper.ai_summary}</p>'
 
             html += f"""
 <div style="background:#f8f9fa; border-left:4px solid #2980b9; padding:16px; margin:12px 0; border-radius:4px;">
     <h3 style="margin:0 0 6px 0; font-size:1em;">
-        <a href="{paper.url}" style="color:#2c3e50; text-decoration:none;">{paper.title}</a>
+        <a href="{paper.url}" style="color:#2c3e50; text-decoration:none;">{paper.title}</a>{score_badge}
     </h3>
     <p style="color:#7f8c8d; font-size:0.85em; margin:4px 0;">{authors_str} &middot; {date_str}</p>
-    <p style="margin:10px 0 8px 0; font-size:0.93em; line-height:1.5; color:#34495e;">{summary}...</p>
+    {ai_summary_html}<p style="margin:10px 0 8px 0; font-size:0.93em; line-height:1.5; color:#34495e;">{summary}...</p>
     <a href="{paper.url}" style="color:#2980b9; font-size:0.88em;">Read &rarr;</a>
 </div>
 """
@@ -290,8 +352,11 @@ def main():
 
         unique = [p for p in papers if p.url not in seen_urls]
         seen_urls.update(p.url for p in unique)
-        papers_by_topic[name] = unique
-        print(f"  {name}: {len(unique)} papers")
+
+        scored = score_and_summarize(unique, name, source.get("description", ""))
+        filtered = [p for p in scored if p.relevance_score == 0 or p.relevance_score >= RELEVANCE_THRESHOLD]
+        papers_by_topic[name] = filtered
+        print(f"  {name}: {len(filtered)}/{len(unique)} papers (after relevance filter)")
 
     send_email(papers_by_topic)
 
